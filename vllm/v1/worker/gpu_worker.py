@@ -586,6 +586,7 @@ class Worker(WorkerBase):
             if self.cache_config.enable_extensible_kv_cache:
                 # Read as the final sizing reads the free memory it compares.
                 self.init_free_memory = current_platform.free_device_memory(self.device)
+            self._apply_per_rank_memory_overrides(init_snapshot)
             self.requested_memory = request_memory(
                 init_snapshot, self.cache_config, external_weight_memory
             )
@@ -1084,6 +1085,34 @@ class Worker(WorkerBase):
         self.cache_config.enable_extensible_kv_cache = False
         self.requested_memory = self._resolve_requested_memory()
 
+    def _apply_per_rank_memory_overrides(self, snapshot: MemorySnapshot) -> None:
+        """Apply optional per-PP/TP-rank GPU utilization and min-free VRAM floors."""
+        rank_util = os.environ.get(f"VLLM_GPU_UTIL_RANK{self.rank}")
+        if rank_util is not None:
+            self.cache_config.gpu_memory_utilization = float(rank_util)
+            logger.info(
+                "PER-RANK OVERRIDE: rank %s gpu_memory_utilization -> %s",
+                self.rank,
+                rank_util,
+            )
+        min_free_mib = os.environ.get(f"VLLM_MIN_FREE_MIB_RANK{self.rank}")
+        if min_free_mib is not None:
+            reserve_bytes = int(float(min_free_mib) * 1024 * 1024)
+            avail_for_vllm = max(1, snapshot.free_memory - reserve_bytes)
+            cap_util = min(1.0, avail_for_vllm / snapshot.total_memory)
+            cur_util = self.cache_config.gpu_memory_utilization
+            if cur_util is None or cap_util < cur_util:
+                self.cache_config.gpu_memory_utilization = cap_util
+                logger.info(
+                    "PER-RANK MIN-FREE OVERRIDE: rank %s reserving %.0f MiB free "
+                    "(init_free=%.2f GiB / total=%.2f GiB -> gpu_memory_utilization=%.4f)",
+                    self.rank,
+                    float(min_free_mib),
+                    snapshot.free_memory / (1024**3),
+                    snapshot.total_memory / (1024**3),
+                    cap_util,
+                )
+
     def _resolve_requested_memory(self) -> int:
         fallback_bytes = self._external_weight_charges.fallback_bytes
         snapshot = self.init_snapshot
@@ -1093,6 +1122,7 @@ class Worker(WorkerBase):
             # free again, so count it as available for the validation.
             snapshot = copy.copy(snapshot)
             snapshot.free_memory += fallback_bytes
+        self._apply_per_rank_memory_overrides(snapshot)
         return request_memory(
             snapshot,
             self.cache_config,
