@@ -229,6 +229,7 @@ class Worker(WorkerBase):
             distributed_init_method=distributed_init_method,
             is_driver_worker=is_driver_worker,
         )
+        current_platform._default_device_id = local_rank
         self._external_weight_charges = ExternalWeightCharges()
 
         # configure float32 matmul precision according to vLLM env.
@@ -522,6 +523,7 @@ class Worker(WorkerBase):
             visible_device_index = (
                 current_platform.logical_device_id_to_visible_device_id(self.local_rank)
             )
+            current_platform._default_device_id = visible_device_index
             self.device = torch.device(f"cuda:{visible_device_index}")
             torch.accelerator.set_device_index(self.device)
             # Move to the dedicated per-process stream before any work, so streams

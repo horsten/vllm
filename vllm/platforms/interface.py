@@ -542,16 +542,31 @@ class Platform:
             f"Reasons: {reasons_str}."
         )
 
+    _default_device_id: int = 0
+
+    @classmethod
+    def resolve_device_id(cls, device_id: int | torch.device | None = None) -> int:
+        """Resolve omitted device_id to the active accelerator device in
+        heterogeneous multi-GPU workers, falling back to _default_device_id."""
+        if isinstance(device_id, torch.device):
+            device_id = device_id.index
+        if device_id is not None:
+            return int(device_id)
+        if torch.cuda.is_available() and torch.cuda.is_initialized():
+            return int(torch.cuda.current_device())
+        return cls._default_device_id
+
     @classmethod
     def get_device_capability(
         cls,
-        device_id: int = 0,
+        device_id: int | torch.device | None = None,
     ) -> DeviceCapability | None:
         """Stateless version of [torch.cuda.get_device_capability][].
 
         Args:
             device_id: Device index in the visible device namespace, matching
-                the argument accepted by torch.cuda.
+                the argument accepted by torch.cuda. Defaults to the active
+                CUDA device when initialized.
 
         """
         return None
@@ -560,7 +575,7 @@ class Platform:
     def has_device_capability(
         cls,
         capability: tuple[int, int] | int,
-        device_id: int = 0,
+        device_id: int | torch.device | None = None,
     ) -> bool:
         """Test whether this platform is compatible with a device capability.
 
@@ -583,7 +598,7 @@ class Platform:
     def is_device_capability(
         cls,
         capability: tuple[int, int] | int,
-        device_id: int = 0,
+        device_id: int | torch.device | None = None,
     ) -> bool:
         """Test whether this platform has exactly the specified device capability.
 
@@ -606,7 +621,7 @@ class Platform:
     def is_device_capability_family(
         cls,
         capability: int,
-        device_id: int = 0,
+        device_id: int | torch.device | None = None,
     ) -> bool:
         """Returns True if the device capability is any <major>.x.
         Mirrors CUDA 13 'family' architecture semantics (e.g. 10.x, 11.x, 12.x).

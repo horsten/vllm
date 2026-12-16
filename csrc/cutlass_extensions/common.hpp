@@ -26,11 +26,13 @@ inline int get_cuda_max_shared_memory_per_block_opt_in(int const device) {
 }
 
 inline int32_t get_sm_version_num() {
+  int device = 0;
+  cudaGetDevice(&device);
   int32_t major_capability, minor_capability;
   cudaDeviceGetAttribute(&major_capability, cudaDevAttrComputeCapabilityMajor,
-                         0);
+                         device);
   cudaDeviceGetAttribute(&minor_capability, cudaDevAttrComputeCapabilityMinor,
-                         0);
+                         device);
   int32_t version_num = major_capability * 10 + minor_capability;
   return version_num;
 }

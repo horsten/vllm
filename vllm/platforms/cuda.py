@@ -321,7 +321,9 @@ class CudaPlatformBase(Platform):
         torch.cuda.manual_seed_all(seed)
 
     @classmethod
-    def get_device_capability(cls, device_id: int = 0) -> DeviceCapability | None:
+    def get_device_capability(
+        cls, device_id: int | torch.device | None = None
+    ) -> DeviceCapability | None:
         raise NotImplementedError
 
     @classmethod
@@ -762,8 +764,9 @@ class CudaPlatformBase(Platform):
         return bool(torch.cuda.get_device_properties(device_id).is_integrated)
 
     @classmethod
-    def num_compute_units(cls, device_id: int = 0) -> int:
-        return torch.cuda.get_device_properties(device_id).multi_processor_count
+    def num_compute_units(cls, device_id: int | torch.device | None = None) -> int:
+        resolved = cls.resolve_device_id(device_id)
+        return torch.cuda.get_device_properties(resolved).multi_processor_count
 
     @classmethod
     def use_custom_op_collectives(cls) -> bool:
@@ -801,7 +804,6 @@ class CudaPlatformBase(Platform):
         )
 
     @classmethod
-    @cache
     def is_arch_support_pdl(cls) -> bool:
         return cls.has_device_capability(90)
 
@@ -829,9 +831,13 @@ class NvmlCudaPlatform(CudaPlatformBase):
     @classmethod
     @cache
     @with_nvml_context
-    def get_device_capability(cls, device_id: int = 0) -> DeviceCapability | None:
+    def _get_device_capability_cached(
+        cls, visible_device_id: int
+    ) -> DeviceCapability | None:
         try:
-            physical_device_id = cls.visible_device_id_to_physical_device_id(device_id)
+            physical_device_id = cls.visible_device_id_to_physical_device_id(
+                visible_device_id
+            )
             handle = pynvml.nvmlDeviceGetHandleByIndex(physical_device_id)
             major, minor = pynvml.nvmlDeviceGetCudaComputeCapability(handle)
             return DeviceCapability(major=major, minor=minor)
@@ -839,10 +845,16 @@ class NvmlCudaPlatform(CudaPlatformBase):
             return None
 
     @classmethod
+    def get_device_capability(
+        cls, device_id: int | torch.device | None = None
+    ) -> DeviceCapability | None:
+        return cls._get_device_capability_cached(cls.resolve_device_id(device_id))
+
+    @classmethod
     def has_device_capability(
         cls,
         capability: tuple[int, int] | int,
-        device_id: int = 0,
+        device_id: int | torch.device | None = None,
     ) -> bool:
         # No @with_nvml_context here: the base implementation only reads
         # get_device_capability(), which is cached and brings its own NVML
@@ -1075,9 +1087,15 @@ class NvmlCudaPlatform(CudaPlatformBase):
 class NonNvmlCudaPlatform(CudaPlatformBase):
     @classmethod
     @cache
-    def get_device_capability(cls, device_id: int = 0) -> DeviceCapability:
-        major, minor = torch.cuda.get_device_capability(device_id)
+    def _get_device_capability_cached(cls, visible_device_id: int) -> DeviceCapability:
+        major, minor = torch.cuda.get_device_capability(visible_device_id)
         return DeviceCapability(major=major, minor=minor)
+
+    @classmethod
+    def get_device_capability(
+        cls, device_id: int | torch.device | None = None
+    ) -> DeviceCapability:
+        return cls._get_device_capability_cached(cls.resolve_device_id(device_id))
 
     @classmethod
     def get_device_name(cls, device_id: int = 0) -> str:
