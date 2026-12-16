@@ -5,9 +5,16 @@
 import copy
 import gc
 import os
+import sys
 import time
 from collections.abc import Iterable
-from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
+from contextlib import (
+    AbstractContextManager,
+    ExitStack,
+    contextmanager,
+    nullcontext,
+    suppress,
+)
 from datetime import timedelta
 from fnmatch import filter as fnmatch_filter
 from types import NoneType
@@ -525,6 +532,16 @@ class Worker(WorkerBase):
             )
             current_platform._default_device_id = visible_device_index
             self.device = torch.device(f"cuda:{visible_device_index}")
+            cap = current_platform.get_device_capability(visible_device_index)
+            if cap is not None and "CUTE_DSL_ARCH" not in os.environ:
+                suffix = "a" if cap.major >= 9 else ""
+                cute_arch = f"sm_{cap.major}{cap.minor}{suffix}"
+                os.environ["CUTE_DSL_ARCH"] = cute_arch
+                if "cutlass.base_dsl.dsl" in sys.modules:
+                    with suppress(Exception):
+                        from cutlass.base_dsl.dsl import BaseDSL
+
+                        BaseDSL._get_dsl().envar.arch = cute_arch
             torch.accelerator.set_device_index(self.device)
             # Move to the dedicated per-process stream before any work, so streams
             # cached later (e.g. main_stream) are the one the model runs on.
