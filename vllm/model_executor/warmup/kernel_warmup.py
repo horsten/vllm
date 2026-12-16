@@ -718,12 +718,13 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
     finally:
         set_autotune_process_group(None)
 
-    if world.world_size > 1:
-        world.barrier()
+    if tune_group.world_size > 1:
+        tune_group.barrier()
     if use_autotune_v2:
-        if world.world_size > 1:
-            # All ranks serve the shared store's final state after publishing.
+        if tune_group.world_size > 1:
+            # All ranks in the tuning group serve the shared store's final
+            # state after publishing.
             autotune_v2_reload()
-            world.barrier()
+            tune_group.barrier()
     elif tuner._dirty:
         tuner.save_configs(str(cache_path))
