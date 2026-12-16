@@ -172,8 +172,8 @@ inline void fallback_cutlass_gemm_caller(torch::stable::Tensor& out,
   // In some cases, the GPU isn't able to accommodate the
   // shared memory requirements of the Gemm. In such cases, use
   // the FallbackGemm instead.
-  static const int max_shared_mem_per_block_opt_in =
-      get_cuda_max_shared_memory_per_block_opt_in(0);
+  const int max_shared_mem_per_block_opt_in =
+      get_cuda_max_shared_memory_per_block_opt_in(a.get_device_index());
 
   size_t const gemm_shared_mem_size =
       sizeof(typename Gemm::KernelType::SharedStorage);

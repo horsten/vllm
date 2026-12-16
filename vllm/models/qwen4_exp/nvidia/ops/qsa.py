@@ -19,13 +19,11 @@ from vllm.platforms import current_platform
 from vllm.triton_utils import HAS_TRITON, tl, triton
 
 
-@lru_cache(maxsize=1)
 def _is_sm120() -> bool:
     """True on sm_120 (RTX PRO 6000 Blackwell): selects the sm_120 tuning table."""
     return current_platform.get_device_capability() == (12, 0)
 
 
-@lru_cache(maxsize=1)
 def _is_sm121() -> bool:
     """True on sm_121 (DGX Spark GB10): selects the 48-SM sm_121 tuning table."""
     return current_platform.get_device_capability() == (12, 1)
@@ -67,19 +65,16 @@ def _maybe_dequant(tile):
         return tile
 
 
-@lru_cache(maxsize=1)
 def _is_sm80() -> bool:
     """True on sm_80 (A100/A30): selects the wide FP8 byte-decode tiles."""
     return current_platform.get_device_capability() == (8, 0)
 
 
-@lru_cache(maxsize=1)
 def _is_sm90() -> bool:
     """True on sm_90 (H100/H200/H20): selects the sm_90 tuning table."""
     return current_platform.get_device_capability() == (9, 0)
 
 
-@lru_cache(maxsize=1)
 def _is_sm100() -> bool:
     """True on sm_100 (B200/GB200): selects the sm_100 tuning table."""
     return current_platform.get_device_capability() == (10, 0)
